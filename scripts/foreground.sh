@@ -6,7 +6,8 @@
 #   exit code   rank 0's own code; 1 when a worker's rank ended first or rank 0's code cannot be read;
 #               0 when rank 0's container is gone (./stop.sh removed it: a stop someone asked for)
 #   SIGINT/TERM (and a failed start) run ./stop.sh, so a supervisor's stop or retry never leaves a rank behind
-#   FOREGROUND_POLL  seconds between the checks of ranks 1..TP-1 (default 30); "down" must be seen on two polls
+#   FOREGROUND_POLL  seconds between the checks of ranks 1..TP-1 (default 30); "down" must be seen on two polls,
+#   FOREGROUND_UNREACHABLE  polls without any answer from a worker before rank 0 is stopped (default 10)
 #
 # Derived from the same feature in jochanan-ai/DeepSeek-V4.1-Flash-1017-4x-DGX-Sparks-TensorFold (start.sh).
 # Kept in its own file so merges from MiaAI-Lab/GLM-5.3-DERISKED-Cyber-DGX-Sparks-TensorFold stay free of conflicts.
@@ -18,7 +19,17 @@ FOREGROUND_POLL="${FOREGROUND_POLL:-30}"
 FG_WATCH=""; FG_LOGS=""
 
 # Every rank down (rank 0 first), without taking start.lock again: this script holds it.
-glm_fg_stop_all() { GLM_STOP_LOCK_HELD=1 MEMGUARD=0 "$REPO_ROOT/stop.sh" >/dev/null 2>&1 || warn W_STOP './stop.sh could not stop every rank: check docker ps on every Spark.'; }
+# FG_LOCK_HELD=1 until glm_foreground releases start.lock (fd 8): from then on an external ./stop.sh and the memory guard
+# can take it, and so must our own stop (retried while one of them holds it).
+FG_LOCK_HELD=1
+glm_fg_stop_all() {
+  local n
+  for (( n = 0; n < 10; n++ )); do
+    GLM_STOP_LOCK_HELD=$FG_LOCK_HELD MEMGUARD=0 "$REPO_ROOT/stop.sh" >/dev/null 2>&1 && return 0
+    sleep 3
+  done
+  warn W_STOP './stop.sh could not stop every rank: check docker ps on every Spark.'
+}
 
 glm_fg_signal() {   # glm_fg_signal <name> <exit code>: the INT and TERM trap
   trap '' INT TERM
@@ -50,29 +61,40 @@ glm_fg_state() {   # glm_fg_state <rank>   (0 = here)
 glm_foreground() {
   [[ "$FOREGROUND" == 1 && "${DRY_RUN:-0}" != 1 ]] || return 0
   local code
+  flock -u 8 2>/dev/null || true; exec 8>&-; FG_LOCK_HELD=0   # an external ./stop.sh (and the memory guard) need start.lock
   log "FOREGROUND=1: attached to rank 0; ranks 1-$((TP - 1)) are checked every ${FOREGROUND_POLL}s. ./stop.sh (or SIGTERM to this script) stops it."
   ( exec 8>&-                                        # not holding start.lock in the background
     trap 'exit 0' TERM
-    declare -A down=()
+    declare -A down=() unk=()
     while :; do
       sleep "$FOREGROUND_POLL" & wait $!
       for i in $(worker_ids); do
         case "$(glm_fg_state "$i")" in
-          up) down[$i]=0 ;;
-          down) down[$i]=$(( ${down[$i]:-0} + 1 ))
+          up) down[$i]=0; unk[$i]=0 ;;
+          down) unk[$i]=0; down[$i]=$(( ${down[$i]:-0} + 1 ))
                 if (( ${down[$i]} >= 2 )); then
                   warn W_RANK "rank $i on $(whost "$i") is not running (two polls ${FOREGROUND_POLL}s apart): stopping rank 0"
                   docker stop -t "${STOP_TIMEOUT:-45}" "$CONTAINER_NAME" >/dev/null 2>&1 || true
                   exit 1
                 fi ;;
-          *) down[$i]=0 ;;                            # a worker out of reach says nothing about its rank
+          *) down[$i]=0; unk[$i]=$(( ${unk[$i]:-0} + 1 ))     # out of reach: nothing about its rank ... for a while
+             if (( ${unk[$i]} >= ${FOREGROUND_UNREACHABLE:-10} )); then
+               warn W_RANK "rank $i on $(whost "$i") has not answered for ${unk[$i]} polls: stopping rank 0"
+               docker stop -t "${STOP_TIMEOUT:-45}" "$CONTAINER_NAME" >/dev/null 2>&1 || true
+               exit 1
+             fi ;;
         esac
       done
     done ) &
   FG_WATCH=$!
-  docker logs -f --since "$(date +%s)" "$CONTAINER_NAME" 8>&- 2>&1 &
-  FG_LOGS=$!
-  while kill -0 "$FG_LOGS" 2>/dev/null && kill -0 "$FG_WATCH" 2>/dev/null; do sleep 1 & wait $! || true; done
+  while :; do
+    docker logs -f --since "$(date +%s)" "$CONTAINER_NAME" 8>&- 2>&1 &
+    FG_LOGS=$!
+    while kill -0 "$FG_LOGS" 2>/dev/null && kill -0 "$FG_WATCH" 2>/dev/null; do sleep 1 & wait $! || true; done
+    kill -0 "$FG_WATCH" 2>/dev/null || break                          # the watchdog ended: a worker's rank is gone
+    [[ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null || true)" == true ]] || break
+    sleep 1                                                            # the log stream broke, rank 0 runs: attach again
+  done
   local wrc=0
   if kill -0 "$FG_WATCH" 2>/dev/null; then kill "$FG_WATCH" 2>/dev/null || true; else wait "$FG_WATCH" 2>/dev/null || wrc=$?; fi
   kill "$FG_LOGS" 2>/dev/null || true
