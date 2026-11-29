@@ -3,7 +3,7 @@
 # stay attached to rank 0's log and exit when the server ends; any rank ending takes the others down (a lone rank
 # waits for its peers forever). Sourced by start-tp6-main.sh; nothing here runs unless FOREGROUND=1.
 #
-#   exit code   rank 0's own code; 1 when a worker's rank ended first or rank 0's code cannot be read;
+#   exit code   rank 0's own code (143, and 137 unless OOM-killed, count as a requested stop: 0); 1 when a worker's rank ended first or rank 0's code cannot be read;
 #               0 when rank 0's container is gone (./stop.sh removed it: a stop someone asked for)
 #   SIGINT/TERM (and a failed start) run ./stop.sh, so a supervisor's stop or retry never leaves a rank behind
 #   FOREGROUND_POLL  seconds between the checks of ranks 1..TP-1 (default 30); "down" must be seen on two polls,
@@ -16,16 +16,21 @@ FOREGROUND="${FOREGROUND:-0}"
 FOREGROUND_POLL="${FOREGROUND_POLL:-30}"
 [[ "$FOREGROUND" =~ ^[01]$ ]] || { printf '[E_CONFIG] FOREGROUND is 0 or 1, not %s\n' "$FOREGROUND" >&2; exit 1; }
 [[ "$FOREGROUND_POLL" =~ ^[1-9][0-9]*$ ]] || { printf '[E_CONFIG] FOREGROUND_POLL is a positive count of seconds, not %s\n' "$FOREGROUND_POLL" >&2; exit 1; }
+FOREGROUND_UNREACHABLE="${FOREGROUND_UNREACHABLE:-10}"
+[[ "$FOREGROUND_UNREACHABLE" =~ ^[1-9][0-9]*$ ]] || { printf '[E_CONFIG] FOREGROUND_UNREACHABLE is a positive count of polls, not %s\n' "$FOREGROUND_UNREACHABLE" >&2; exit 1; }
 FG_WATCH=""; FG_LOGS=""
 
 # Every rank down (rank 0 first), without taking start.lock again: this script holds it.
 # FG_LOCK_HELD=1 until glm_foreground releases start.lock (fd 8): from then on an external ./stop.sh and the memory guard
 # can take it, and so must our own stop (retried while one of them holds it).
 FG_LOCK_HELD=1
+# One attempt: stop.sh also fails when a worker does not answer, and retrying that only waits on a dead Spark. Only a
+# busy start.lock (an external stop or the memory guard at work; impossible while we hold it) is waited out and retried.
 glm_fg_stop_all() {
-  local n
+  local n out
   for (( n = 0; n < 10; n++ )); do
-    GLM_STOP_LOCK_HELD=$FG_LOCK_HELD MEMGUARD=0 "$REPO_ROOT/stop.sh" >/dev/null 2>&1 && return 0
+    out=$(GLM_STOP_LOCK_HELD=$FG_LOCK_HELD MEMGUARD=0 "$REPO_ROOT/stop.sh" 2>&1) && return 0
+    [[ "$FG_LOCK_HELD" == 0 && "$out" == *E_LOCK* ]] || break
     sleep 3
   done
   warn W_STOP './stop.sh could not stop every rank: check docker ps on every Spark.'
@@ -78,7 +83,7 @@ glm_foreground() {
                   exit 1
                 fi ;;
           *) down[$i]=0; unk[$i]=$(( ${unk[$i]:-0} + 1 ))     # out of reach: nothing about its rank ... for a while
-             if (( ${unk[$i]} >= ${FOREGROUND_UNREACHABLE:-10} )); then
+             if (( ${unk[$i]} >= FOREGROUND_UNREACHABLE )); then
                warn W_RANK "rank $i on $(whost "$i") has not answered for ${unk[$i]} polls: stopping rank 0"
                docker stop -t "${STOP_TIMEOUT:-45}" "$CONTAINER_NAME" >/dev/null 2>&1 || true
                exit 1
@@ -92,16 +97,24 @@ glm_foreground() {
     FG_LOGS=$!
     while kill -0 "$FG_LOGS" 2>/dev/null && kill -0 "$FG_WATCH" 2>/dev/null; do sleep 1 & wait $! || true; done
     kill -0 "$FG_WATCH" 2>/dev/null || break                          # the watchdog ended: a worker's rank is gone
-    [[ "$(docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null || true)" == true ]] || break
-    sleep 1                                                            # the log stream broke, rank 0 runs: attach again
+    [[ "$(timeout 20 docker inspect -f '{{.State.Running}}' "$CONTAINER_NAME" 2>/dev/null || true)" == true ]] || break
+    sleep 1 & wait $! || true                                                         # the log stream broke, rank 0 runs: attach again
   done
-  local wrc=0
+  local wrc=0 n
+  # rank 0 ended: a watchdog that stopped it (a worker's rank is gone) is finishing its docker stop; let it say so
+  for (( n = 0; n < 5; n++ )); do kill -0 "$FG_WATCH" 2>/dev/null || break; sleep 1; done
   if kill -0 "$FG_WATCH" 2>/dev/null; then kill "$FG_WATCH" 2>/dev/null || true; else wait "$FG_WATCH" 2>/dev/null || wrc=$?; fi
   kill "$FG_LOGS" 2>/dev/null || true
   trap '' INT TERM
   if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
     code=$(docker inspect -f '{{.State.ExitCode}}' "$CONTAINER_NAME" 2>/dev/null) || code=1
     [[ "$code" =~ ^[0-9]+$ ]] || code=1
+    # SIGTERM from docker stop (an external ./stop.sh, the memory guard) is a stop someone asked for, not a crash; an
+    # OOM kill (137 with OOMKilled) stays a failure
+    case "$code" in
+      143) code=0 ;;
+      137) [[ "$(docker inspect -f '{{.State.OOMKilled}}' "$CONTAINER_NAME" 2>/dev/null)" == true ]] || code=0 ;;
+    esac
   else
     code=0                                             # removed by ./stop.sh: a stop someone asked for
   fi
