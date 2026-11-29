@@ -189,7 +189,7 @@ validate_config() {
     done
     local -a wvals=(); for key in "${wkeys[@]}"; do wvals+=("${!key}"); done
     [[ $(printf '%s\n' "${wvals[@]}" | sort -u | wc -l) == "${#wvals[@]}" ]] || fail E_CONFIG "${wkeys[*]} must name ${#wkeys[@]} different Sparks."
-    [[ "$PREFILL_REDUCE" == gather ]] || fail E_CONFIG 'PREFILL_REDUCE must be gather (TF_GLM_PREFILL_REDUCE: all-gathers between the ranks on the switch).'
+    [[ "$PREFILL_REDUCE" == gather || "$PREFILL_REDUCE" == ring ]] || fail E_CONFIG 'PREFILL_REDUCE must be gather (all-gathers between the ranks on the switch) or ring (the exchanges passed rank to rank; ./start-switchless.sh).'
     for key in MASTER_ADDR SOCKET_IFNAME NFS_SERVER1 NFS_SERVER2 NFS_SERVER3; do
       [[ -z "${!key}" || "${!key}" =~ ^[A-Za-z0-9.:_-]+$ ]] || fail E_CONFIG "$key must be an address, host name or netdev."
     done

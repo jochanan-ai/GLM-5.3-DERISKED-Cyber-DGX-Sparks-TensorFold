@@ -24,6 +24,8 @@ source ./scripts/prepare.sh
 source ./scripts/tp6.sh
 # shellcheck source=scripts/banner.sh
 source ./scripts/banner.sh
+# shellcheck source=scripts/foreground.sh
+source ./scripts/foreground.sh   # FOREGROUND=1 (asome fork): stay attached for a supervisor
 case "${1:-}" in
   '') MODE=start ;;
   restart) MODE=restart ;;
@@ -533,6 +535,7 @@ else
     [[ -d "$RUN_LOG_DIR" ]] || fail E_LOG 'The running container has no accessible log directory. Inspect its mounts.'
     wait_ready || { show_failure; fail E_START "A rank exited. Inspect $LOG_DIR/current/rank*.log; ./stop.sh archives them."; }
     finish_start
+    glm_fg_init; glm_foreground   # FOREGROUND=1: attach to the running server
     exit 0
   fi
   any=0
@@ -603,6 +606,7 @@ tp6_prepare_worker_weights
 
 step 5 "Start ranks $(for ((r = TP - 1; r >= 1; r--)); do printf '%s (%s)%s' "$r" "$(whost "$r")" "$( ((r > 1)) && echo ', ')"; done), then rank 0 here"
 ATTEMPT=1
+glm_fg_init   # FOREGROUND=1: from the launch on, signals and a failed start stop every rank
 launch "$CTX"
 
 step 6 'Wait for the API and run a greedy smoke test'
@@ -658,3 +662,4 @@ if [[ "$DRY_RUN" != 1 ]]; then
     log "Context: $CTX tokens, not the $CONTEXT asked; set CONTEXT=$CTX in scripts/local.sh to skip the refused start."
   fi
 fi
+glm_foreground   # FOREGROUND=1: stay attached; exits with rank 0's code
