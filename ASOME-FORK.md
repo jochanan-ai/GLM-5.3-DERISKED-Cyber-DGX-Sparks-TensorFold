@@ -6,6 +6,7 @@
 |---|---|---|
 | Four Sparks on a ring without a switch: `./start-switchless.sh` (`FABRIC_EXPECT=ring`), ring NCCL graphs, `ROCE_RING=on` (engine patch 0108) | `start-switchless.sh`, `scripts/tp6.sh`, `scripts/config.sh`, `start-tp6-main.sh`, `stop.sh` | Streamline-Analytics/switchless-ring (Luke D'Anastasi), cherry-picked, README/CHANGELOG left out |
 | Preparation for the platform: `scripts/prepare.sh` without an argument = `PREPARE_ONLY=1 ./start-switchless.sh` (DERISKED unless the caller names a checkpoint; needs an idle ring; `GLM_PREPARE_LEGACY=1` = upstream's), `PREPARE=0` never builds or downloads (image, checkpoint, drafter must exist), `COMPACT_MEMORY=0` also on the workers, an interrupted download (`.downloading`) is resumed, not served | `scripts/prepare.sh`, `start-tp6-main.sh`, `scripts/config.sh` | ours |
+| `DERISKED_REVISION` default `8e123f2f`: upstream's `48aee9fb` is not on the Hub (the repo has two commits, `b61758ec` and `8e123f2f`, same 49 shards by size and LFS oid); drop this row when upstream pins an existing revision | `scripts/config.sh` | ours |
 | `PREFILL_REDUCE=ring` accepted (unmeasured here; default stays `gather`) | `scripts/prepare.sh` | idea from jgavinray/ring-fabric |
 | `FOREGROUND=1` for a supervisor (asome-recipe-run) | `scripts/foreground.sh` + 4 hook lines in `start-tp6-main.sh` | derived from our DeepSeek TP4 fork |
 

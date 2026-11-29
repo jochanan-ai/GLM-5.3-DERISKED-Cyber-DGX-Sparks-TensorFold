@@ -59,7 +59,7 @@ case "$_fmt" in
     if [[ -z "${MODEL_SOURCE:-}" ]]; then
       if [[ -f "$MODEL_DIR/config.json" && ! -f "$MODEL_DIR/.downloading" ]]; then MODEL_SOURCE=local; else MODEL_SOURCE=download; fi  # asome fork: an interrupted download (.downloading) is resumed, not served
     fi
-    if [[ "$MODEL_SOURCE" == download ]]; then : "${MODEL_REVISION:=${DERISKED_REVISION:-48aee9fbf16b7a18697298d90ee168310b501adc}}"; fi ;;
+    if [[ "$MODEL_SOURCE" == download ]]; then : "${MODEL_REVISION:=${DERISKED_REVISION:-8e123f2f3a0cf6c809ee082e7f69150794b20a68}}"; fi ;;  # asome fork: upstream's 48aee9fb is not on the Hub (404 "Revision not found"); this head has the same weights as b61758ec
   k4)
     MODEL_FORMAT=k4
     : "${HF_CACHE_DIR:=${HF_HOME:-$HOME/.cache/huggingface}/hub/models--wrldsuksgo2mars--GLM-5.3-EXL3-K4-MC}"
