@@ -586,8 +586,8 @@ check_weights_access
 # does that beforehand
 if [[ "${PREPARE:-auto}" == 0 && "$DRY_RUN" != 1 ]]; then
   image_ready || fail E_PREPARE "PREPARE=0 and the image $IMAGE is not built: run scripts/prepare.sh first."
-  [[ "${MODEL_FORMAT:-}" != derisked || ( -f "${MODEL_DIR:-/nonexistent}/config.json" && ! -f "$MODEL_DIR/.downloading" ) ]] \
-    || fail E_PREPARE "PREPARE=0 and the checkpoint is missing or incomplete in ${MODEL_DIR:-DERISKED_DIR}: run scripts/prepare.sh first."
+  [[ "${MODEL_SOURCE:-}" != download ]] \
+    || fail E_PREPARE "PREPARE=0 and the checkpoint is missing or incomplete in ${MODEL_DIR:-the model folder}: run scripts/prepare.sh first."
   [[ "$DRAFTER" != dflash2 ]] || drafter_ready \
     || fail E_PREPARE "PREPARE=0 and the DFlash2 drafter is not in $DFLASH2_DIR: run scripts/prepare.sh first."
 fi
