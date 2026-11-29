@@ -582,6 +582,14 @@ fi
 
 check_weights_access
 
+# asome fork: PREPARE=0 (the platform's start under llama-swap) never builds or downloads; scripts/prepare.sh (PREPARE_ONLY)
+# does that beforehand
+if [[ "${PREPARE:-auto}" == 0 && "$DRY_RUN" != 1 ]]; then
+  image_ready || fail E_PREPARE "PREPARE=0 and the image $IMAGE is not built: run scripts/prepare.sh first."
+  [[ "${MODEL_FORMAT:-}" != derisked || -f "${MODEL_DIR:-/nonexistent}/config.json" ]] \
+    || fail E_PREPARE "PREPARE=0 and the checkpoint is not in ${MODEL_DIR:-DERISKED_DIR}: run scripts/prepare.sh first."
+fi
+
 step 2 "Build the TensorFold native image with $PATCH_COUNT engine patches for sm_$SM, and send it to the $((TP - 1)) workers"
 prepare_image
 tp6_ship_image
@@ -603,6 +611,8 @@ if [[ "$DRY_RUN" != 1 ]]; then
   done
 fi
 tp6_prepare_worker_weights
+# asome fork: PREPARE_ONLY=1 (scripts/prepare.sh): the image, the weights and the links are ready; nothing is started
+[[ "${PREPARE_ONLY:-0}" != 1 ]] || { log 'PREPARE_ONLY=1: image, weights and links are ready; nothing started.'; exit 0; }
 
 step 5 "Start ranks $(for ((r = TP - 1; r >= 1; r--)); do printf '%s (%s)%s' "$r" "$(whost "$r")" "$( ((r > 1)) && echo ', ')"; done), then rank 0 here"
 ATTEMPT=1

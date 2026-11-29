@@ -673,6 +673,12 @@ check_link() {
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   cd "$REPO_ROOT"
   mode=${1:-}
+  # asome fork: no argument = prepare what ./start-switchless.sh serves (four Sparks on the ring, DERISKED unless
+  # MODEL_FORMAT says otherwise: image, weights, links, the workers), as the platform's `make recipes PREPARE=1` runs it
+  # with PREPARE=1 PULL=0 and nothing else. GLM_PREPARE_LEGACY=1: upstream's two-Spark preparation below.
+  if [[ -z "$mode" && "${GLM_PREPARE_LEGACY:-0}" != 1 ]]; then
+    exec env PREPARE_ONLY=1 PREPARE=auto MODEL_FORMAT="${MODEL_FORMAT:-derisked}" "$REPO_ROOT/start-switchless.sh"
+  fi
   case "$mode" in
     --label) set_image; printf '%s\n' "$PATCHES_HASH"; exit 0 ;;
     ''|--image|--weights|--check) ;;
