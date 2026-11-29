@@ -106,14 +106,14 @@ glm_foreground() {
   if kill -0 "$FG_WATCH" 2>/dev/null; then kill "$FG_WATCH" 2>/dev/null || true; else wait "$FG_WATCH" 2>/dev/null || wrc=$?; fi
   kill "$FG_LOGS" 2>/dev/null || true
   trap '' INT TERM
-  if docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
-    code=$(docker inspect -f '{{.State.ExitCode}}' "$CONTAINER_NAME" 2>/dev/null) || code=1
+  if timeout 20 docker container inspect "$CONTAINER_NAME" >/dev/null 2>&1; then
+    code=$(timeout 20 docker inspect -f '{{.State.ExitCode}}' "$CONTAINER_NAME" 2>/dev/null) || code=1
     [[ "$code" =~ ^[0-9]+$ ]] || code=1
     # SIGTERM from docker stop (an external ./stop.sh, the memory guard) is a stop someone asked for, not a crash; an
     # OOM kill (137 with OOMKilled) stays a failure
     case "$code" in
       143) code=0 ;;
-      137) [[ "$(docker inspect -f '{{.State.OOMKilled}}' "$CONTAINER_NAME" 2>/dev/null)" == true ]] || code=0 ;;
+      137) [[ "$(timeout 20 docker inspect -f '{{.State.OOMKilled}}' "$CONTAINER_NAME" 2>/dev/null)" == true ]] || code=0 ;;
     esac
   else
     code=0                                             # removed by ./stop.sh: a stop someone asked for
