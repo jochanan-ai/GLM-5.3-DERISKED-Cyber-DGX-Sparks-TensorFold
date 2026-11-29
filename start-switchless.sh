@@ -16,7 +16,7 @@
 # through a neighbour. Copying the checkpoint to every worker over the QSFP links and serving with
 # WORKER_WEIGHTS=check (WORKER_MODEL_DIR, WORKER_DFLASH2_DIR) avoids that; see README "Four Sparks without a switch".
 #
-# Usage: ./start-switchless.sh [restart]   (./stop-tp6.sh stops it; DRY_RUN=1 ./start-switchless.sh prints the ring it
+# Usage: ./start-switchless.sh [restart]   (./stop.sh stops it; DRY_RUN=1 ./start-switchless.sh prints the ring it
 # finds and every rank's command, and changes nothing)
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
