@@ -1,6 +1,6 @@
 # asome fork of MiaAI-Lab/GLM-5.3-DERISKED-Cyber-DGX-Sparks-TensorFold
 
-Branch `asome` = upstream `main` + the changes below. `main` of this fork stays a pure mirror of upstream.
+`main` of this fork = upstream `main` + the changes below (the platform pins a commit SHA on `main`). Branch `asome` is where they were prepared and is kept as is.
 
 | Change | Where | Origin |
 |---|---|---|
@@ -13,10 +13,10 @@ through a neighbour (`LINK_HEAD_ADDR[2]`), `NFS_SERVER2` overrides the address. 
 branch does not.
 
 ## Syncing with upstream
-    git fetch upstream && git checkout main && git merge --ff-only upstream/main   # mirror (or "Sync fork" on GitHub)
-    git checkout asome && git merge main                                          # no rebase, no force push
-Conflicts are expected only in `scripts/tp6.sh`, `scripts/config.sh`, `scripts/prepare.sh`, `stop.sh` and `start-tp6-main.sh` (the ring hooks).
-The platform pins a commit SHA on `asome`.
+    git fetch upstream && git checkout main && git merge upstream/main     # no rebase, no force push
+Then pin the new commit SHA in the platform. Conflicts are expected only where we touch upstream files:
+`scripts/tp6.sh`, `scripts/config.sh`, `scripts/prepare.sh`, `stop.sh`, `start-tp6-main.sh`. `scripts/foreground.sh` and
+`start-switchless.sh` are ours alone. If upstream adopts the ring itself, take its version and drop ours.
 
 ## Running under a supervisor
 - `FOREGROUND=1` releases `start.lock` once attached, so `./stop.sh` and the memory guard work; call `TP=4 ./stop.sh`
