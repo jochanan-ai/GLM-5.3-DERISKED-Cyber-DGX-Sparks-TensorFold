@@ -13,6 +13,7 @@ through a neighbour (`LINK_HEAD_ADDR[2]`), `NFS_SERVER2` overrides the address. 
 branch does not.
 
 ## Syncing with upstream
+    git remote add upstream https://github.com/MiaAI-Lab/GLM-5.3-DERISKED-Cyber-DGX-Sparks-TensorFold   # once
     git fetch upstream && git checkout main && git merge upstream/main     # no rebase, no force push
 Then pin the new commit SHA in the platform. Conflicts are expected only where we touch upstream files:
 `scripts/tp6.sh`, `scripts/config.sh`, `scripts/prepare.sh`, `stop.sh`, `start-tp6-main.sh`. `scripts/foreground.sh` and
