@@ -551,7 +551,7 @@ else
     || fail E_FABRIC 'Could not read the GPU driver and maximum clock on this Spark.'
   compact_memory
   for i in $(worker_ids); do
-    wfn_n "$i" log compact_memory -- 'compact_memory' || fail E_COMPACT "Host-memory compaction failed on $(whost "$i")."
+    [[ "${COMPACT_MEMORY:-1}" != 1 ]] || wfn_n "$i" log compact_memory -- 'compact_memory' || fail E_COMPACT "Host-memory compaction failed on $(whost "$i")."
     log "[I_VERSION] rank $i ($(whost "$i")): ${WORKER_VERSION[i]//$'\n'/, }"
   done
   read -r mine parked <<< "$(mem_avail_gb)"
@@ -586,8 +586,10 @@ check_weights_access
 # does that beforehand
 if [[ "${PREPARE:-auto}" == 0 && "$DRY_RUN" != 1 ]]; then
   image_ready || fail E_PREPARE "PREPARE=0 and the image $IMAGE is not built: run scripts/prepare.sh first."
-  [[ "${MODEL_FORMAT:-}" != derisked || -f "${MODEL_DIR:-/nonexistent}/config.json" ]] \
-    || fail E_PREPARE "PREPARE=0 and the checkpoint is not in ${MODEL_DIR:-DERISKED_DIR}: run scripts/prepare.sh first."
+  [[ "${MODEL_FORMAT:-}" != derisked || ( -f "${MODEL_DIR:-/nonexistent}/config.json" && ! -f "$MODEL_DIR/.downloading" ) ]] \
+    || fail E_PREPARE "PREPARE=0 and the checkpoint is missing or incomplete in ${MODEL_DIR:-DERISKED_DIR}: run scripts/prepare.sh first."
+  [[ "$DRAFTER" != dflash2 ]] || drafter_ready \
+    || fail E_PREPARE "PREPARE=0 and the DFlash2 drafter is not in $DFLASH2_DIR: run scripts/prepare.sh first."
 fi
 
 step 2 "Build the TensorFold native image with $PATCH_COUNT engine patches for sm_$SM, and send it to the $((TP - 1)) workers"

@@ -57,7 +57,7 @@ case "$_fmt" in
     : "${MODEL_ID:=Mia-AiLab/GLM-5.3-DERISKED-Cyber-EXL3-4bpw}"
     # A copy already in place (the lab's, converted on its own server) is served as it is; none: download it, pinned.
     if [[ -z "${MODEL_SOURCE:-}" ]]; then
-      if [[ -f "$MODEL_DIR/config.json" ]]; then MODEL_SOURCE=local; else MODEL_SOURCE=download; fi
+      if [[ -f "$MODEL_DIR/config.json" && ! -f "$MODEL_DIR/.downloading" ]]; then MODEL_SOURCE=local; else MODEL_SOURCE=download; fi  # asome fork: an interrupted download (.downloading) is resumed, not served
     fi
     if [[ "$MODEL_SOURCE" == download ]]; then : "${MODEL_REVISION:=${DERISKED_REVISION:-48aee9fbf16b7a18697298d90ee168310b501adc}}"; fi ;;
   k4)
