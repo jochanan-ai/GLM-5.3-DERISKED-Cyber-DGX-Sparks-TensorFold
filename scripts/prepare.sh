@@ -680,12 +680,13 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   if [[ -z "$mode" && "${GLM_PREPARE_LEGACY:-0}" != 1 ]]; then
     # the caller's exported MODEL_FORMAT (config.sh above has set a shell variable of the same name: k4 by default)
     # Needs an idle ring (the platform holds every node: make recipes PREPARE=1): no compaction (sudo), no foreground.
+    # ./start.sh with FABRIC_EXPECT=ring, not ./start-switchless.sh: upstream's wrapper sets MASTER_ADDR to the Tailscale address when none is exported, which would differ from the platform's start.
     # DERISKED is the default only when the caller names no checkpoint at all (MODEL_FORMAT, MODEL_DIR, HF_CACHE_DIR).
     _env_fmt=$(printenv MODEL_FORMAT 2>/dev/null || true)
     if [[ -z "$_env_fmt" && -z "$(printenv MODEL_DIR 2>/dev/null || true)" && -z "$(printenv HF_CACHE_DIR 2>/dev/null || true)" ]]; then
       _env_fmt=derisked
     fi
-    exec env PREPARE_ONLY=1 PREPARE=auto COMPACT_MEMORY=0 FOREGROUND=0 ${_env_fmt:+MODEL_FORMAT="$_env_fmt"} "$REPO_ROOT/start-switchless.sh"
+    exec env PREPARE_ONLY=1 PREPARE=auto COMPACT_MEMORY=0 FOREGROUND=0 FABRIC_EXPECT=ring ROCE_MESH=0 ${_env_fmt:+MODEL_FORMAT="$_env_fmt"} "$REPO_ROOT/start.sh"
   fi
   case "$mode" in
     --label) set_image; printf '%s\n' "$PATCHES_HASH"; exit 0 ;;
