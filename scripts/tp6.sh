@@ -395,6 +395,7 @@ tp6_rank_env() {
   for kv in "${!RANK_SWITCHES[@]}"; do RANK_ENV+=(-e "$kv=${RANK_SWITCHES[$kv]}"); done
   for kv in "${RANK_EXTRA_ENV_ARGS[@]}"; do RANK_ENV+=(-e "$kv"); done
   (( r != 0 )) || RANK_ENV+=(-e "NCCL_SOCKET_IFNAME=${NODE_DEV[r]}")
+  [[ -z "${SOCKET_IFNAME:-}" ]] || (( r == 0 )) || RANK_ENV+=(-e "NCCL_SOCKET_IFNAME=$SOCKET_IFNAME")  # asome: ASOME-FORK.md
   [[ -z "${NODE_GID[r]}" ]] || RANK_ENV+=(-e "NCCL_IB_GID_INDEX=${NODE_GID[r]}")
   # ROCE_MESH: fabric/tp's bootstrap on rank 0's address on the switch's subnet, each rank's HCAs with their GID
   if [[ "${ROCE_MESH:-0}" == 1 ]]; then
