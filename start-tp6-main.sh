@@ -26,6 +26,7 @@ source ./scripts/tp6.sh
 source ./scripts/banner.sh
 # shellcheck source=scripts/foreground.sh
 source ./scripts/foreground.sh   # FOREGROUND=1 (asome fork): stay attached for a supervisor
+glm_parse_args "$@"; set -- ${GLM_ARGS[@]+"${GLM_ARGS[@]}"}   # --allowed-host NAME (asome fork): scripts/foreground.sh
 case "${1:-}" in
   '') MODE=start ;;
   restart) MODE=restart ;;
