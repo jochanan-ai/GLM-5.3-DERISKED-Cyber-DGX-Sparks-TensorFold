@@ -122,3 +122,23 @@ glm_foreground() {
   glm_fg_stop_all
   exit "$code"
 }
+
+# --allowed-host NAME (repeatable, before or after `restart`): a name under which a proxy in front of the server reaches
+# it, given to every rank as the engine's own `--allowed-host NAME` (its loopback bind refuses any other Host header with
+# a 403). asome-recipe-run passes the node's name and LAN address. Without it nothing changes.
+# glm_parse_args "$@" sets GLM_ARGS (the arguments that are left) and ALLOWED_HOST_ARGS (what start-tp6-main.sh adds to the serve flags).
+ALLOWED_HOST_ARGS=()
+GLM_ARGS=()
+glm_parse_args() {
+  GLM_ARGS=()
+  ALLOWED_HOST_ARGS=()
+  while (( $# )); do
+    case "$1" in
+      --allowed-host)
+        (( $# >= 2 )) || fail E_CONFIG '--allowed-host needs a host name or address.'
+        [[ "$2" =~ ^[a-z0-9][a-z0-9.-]{0,62}$ ]] || fail E_CONFIG "--allowed-host takes a host name or address (lower case), not $2."
+        ALLOWED_HOST_ARGS+=(--allowed-host "$2"); shift 2 ;;
+      *) GLM_ARGS+=("$1"); shift ;;
+    esac
+  done
+}

@@ -26,11 +26,12 @@ source ./scripts/tp6.sh
 source ./scripts/banner.sh
 # shellcheck source=scripts/foreground.sh
 source ./scripts/foreground.sh   # FOREGROUND=1 (asome fork): stay attached for a supervisor
+glm_parse_args "$@"; set -- ${GLM_ARGS[@]+"${GLM_ARGS[@]}"}   # --allowed-host NAME (asome fork): scripts/foreground.sh
 case "${1:-}" in
   '') MODE=start ;;
   restart) MODE=restart ;;
   help|-h|--help) sed -n '2,9s/^# //p' "$0"; exit 0 ;;
-  *) fail E_CONFIG "Usage: $TP6_START [restart]. Set serving options in the environment or scripts/local.sh." ;;
+  *) fail E_CONFIG "Usage: $TP6_START [restart] [--allowed-host NAME]. Set serving options in the environment or scripts/local.sh." ;;
 esac
 (( $# <= 1 )) || fail E_CONFIG "Usage: $TP6_START [restart]."
 validate_config
@@ -230,6 +231,7 @@ build_serve_args() {
     --learn-min-free-gib "$LEARN_MIN_FREE_GIB")
   read -r -a extra <<< "$SERVE_EXTRA_ARGS"
   SERVE_ARGS+=("${extra[@]}")
+  SERVE_ARGS+=(${ALLOWED_HOST_ARGS[@]+"${ALLOWED_HOST_ARGS[@]}"})   # --allowed-host NAME (asome fork)
 }
 
 # Recipe-managed names; any other exported TF_*, TENSORFOLD_* or NCCL_* variable reaches

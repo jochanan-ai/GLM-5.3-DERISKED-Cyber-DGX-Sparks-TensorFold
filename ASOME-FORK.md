@@ -9,6 +9,7 @@
 | `DERISKED_REVISION` default `8e123f2f`: upstream's `48aee9fb` is not on the Hub (the repo has two commits, `b61758ec` and `8e123f2f`, same 49 shards by size and LFS oid); drop this row when upstream pins an existing revision | `scripts/config.sh` | ours |
 | `PREFILL_REDUCE=ring` accepted (unmeasured here; default stays `gather`) | `scripts/prepare.sh` | idea from jgavinray/ring-fabric |
 | `FOREGROUND=1` for a supervisor (asome-recipe-run) | `scripts/foreground.sh` + 4 hook lines in `start-tp6-main.sh` | derived from our DeepSeek TP4 fork |
+| `--allowed-host NAME` (repeatable) on `./start.sh`: given to every rank as the engine's `--allowed-host`, for a proxy in front of the loopback bind (asome-recipe-run, catalog `allowed_hosts`) | `glm_parse_args` in `scripts/foreground.sh` + 3 hook lines in `start-tp6-main.sh` | same flag as the platform's other recipes |
 
 Weights: NFS from the head (upstream default `WORKER_WEIGHTS=nfs`); on the ring the rank across it reaches the head
 through a neighbour (`LINK_HEAD_ADDR[2]`), `NFS_SERVER2` overrides the address. ring-fabric refuses NFS on a ring; this
