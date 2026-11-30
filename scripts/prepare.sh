@@ -157,6 +157,7 @@ validate_config() {
   [[ -z "$HOST_CACHE_GIB" || "$HOST_CACHE_GIB" == auto ]] || is_number "$HOST_CACHE_GIB" \
     || fail E_CONFIG 'HOST_CACHE_GIB must be a number of GiB, 0 (off), auto or empty (TF_GLM_HOST_CACHE_GIB).'
   [[ "$ROCE" =~ ^(on|off)$ ]] || fail E_CONFIG 'ROCE must be on or off (TF_ROCE).'
+  [[ "$ROCE_RING" =~ ^[01]$ ]] || fail E_CONFIG 'ROCE_RING must be 0 or 1 (TF_ROCE_RING on a ring).'
   [[ "$MEMGUARD" =~ ^[01]$ ]] || fail E_CONFIG 'MEMGUARD must be 0 or 1.'
   is_number "$MEMGUARD_FLOOR_GIB" || fail E_CONFIG 'MEMGUARD_FLOOR_GIB must be a number of GiB.'
   for key in MEMGUARD_HOLD_S MEMGUARD_INTERVAL_S; do
@@ -679,12 +680,13 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   if [[ -z "$mode" && "${GLM_PREPARE_LEGACY:-0}" != 1 ]]; then
     # the caller's exported MODEL_FORMAT (config.sh above has set a shell variable of the same name: k4 by default)
     # Needs an idle ring (the platform holds every node: make recipes PREPARE=1): no compaction (sudo), no foreground.
+    # ./start.sh with FABRIC_EXPECT=ring, not ./start-switchless.sh: upstream's wrapper sets MASTER_ADDR to the Tailscale address when none is exported, which would differ from the platform's start.
     # DERISKED is the default only when the caller names no checkpoint at all (MODEL_FORMAT, MODEL_DIR, HF_CACHE_DIR).
     _env_fmt=$(printenv MODEL_FORMAT 2>/dev/null || true)
     if [[ -z "$_env_fmt" && -z "$(printenv MODEL_DIR 2>/dev/null || true)" && -z "$(printenv HF_CACHE_DIR 2>/dev/null || true)" ]]; then
       _env_fmt=derisked
     fi
-    exec env PREPARE_ONLY=1 PREPARE=auto COMPACT_MEMORY=0 FOREGROUND=0 ${_env_fmt:+MODEL_FORMAT="$_env_fmt"} "$REPO_ROOT/start-switchless.sh"
+    exec env PREPARE_ONLY=1 PREPARE=auto COMPACT_MEMORY=0 FOREGROUND=0 FABRIC_EXPECT=ring ROCE_MESH=0 ${_env_fmt:+MODEL_FORMAT="$_env_fmt"} "$REPO_ROOT/start.sh"
   fi
   case "$mode" in
     --label) set_image; printf '%s\n' "$PATCHES_HASH"; exit 0 ;;

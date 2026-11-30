@@ -8,8 +8,12 @@
 set -euo pipefail
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 # Six Sparks on a switch: every pair's ConnectX-7 ports share a RoCE subnet, NCCL reaches every rank directly.
-TP6_START=${TP6_START:-./start-tp6.sh}; FABRIC_DESC='a switch'
-[[ "${FABRIC_EXPECT:-mesh}" != ring ]] || FABRIC_DESC='a ring'  # ./start-switchless.sh  # ./start.sh (four Sparks) names itself here
+# A ring (FABRIC_EXPECT=ring, ./start-switchless.sh): four Sparks cabled in rank order without a switch, one subnet
+# per cable; NCCL runs its ring algorithm over per-rank graph files and the ranks across the ring are reached
+# through a neighbour (scripts/tp6.sh detect_links).
+TP6_START=${TP6_START:-./start-tp6.sh}
+FABRIC_EXPECT=${FABRIC_EXPECT:-mesh}
+if [[ "$FABRIC_EXPECT" == ring ]]; then FABRIC_DESC='a cabled ring without a switch'; else FABRIC_DESC='a switch'; fi  # ./start.sh (four Sparks) and ./start-switchless.sh name themselves here
 # MODEL_FORMAT k4 (the default), derisked and exlr8 are four-rank checkpoints: TP6_RANKS=4 is implied unless it is set (a start that
 # names its checkpoint through HF_CACHE_DIR or MODEL_DIR has no format and keeps TP6_RANKS as it gives it)
 if [[ -z "${TP6_RANKS:-}" ]]; then
@@ -239,10 +243,10 @@ declare -a PASS_ENV=()
 MANAGED_ENV=' HOME HF_HUB_OFFLINE CUDA_DEVICE_ORDER CUDA_VISIBLE_DEVICES TENSORFOLD_NO_UPDATE_CHECK TENSORFOLD_NO_LIVE
  TENSORFOLD_MEMORY_RESERVE_GIB TF_GLM_DENSE_BITS TF_GLM_HEAD_BITS TF_GLM_CLEAR_THINKING TF_GLM_RANK TF_GLM_WORLD TF_CUDA_DEVICE
  TF_KV_PAGES TF_GLM_CE_EXCHANGE TF_GLM_ABSORB_MMA TF_GLM_W8A8 TF_GLM_HOST_CACHE_GIB TENSORFOLD_PREFILL_SHARE TENSORFOLD_PREFILL_BUDGET TF_PROMPT_CACHE_FIRST
- TF_GLM_KV_SHARD TF_GLM_L2PF TF_EXTRA_EOS TF_THINK_OFF_SPLIT TF_ROCE TF_ROCE_MAX_KB TF_ROCE_HCA TF_BIN TF_REPO TF_REF TF_GLM_PREFILL_REDUCE
- NCCL_ALGO NCCL_GRAPH_FILE NCCL_COMM_ID NCCL_SOCKET_IFNAME NCCL_IB_HCA NCCL_IB_GID_INDEX NCCL_MIN_NCHANNELS NCCL_MAX_NCHANNELS
+ TF_GLM_KV_SHARD TF_GLM_L2PF TF_EXTRA_EOS TF_THINK_OFF_SPLIT TF_ROCE TF_ROCE_RING TF_ROCE_MAX_KB TF_ROCE_HCA TF_BIN TF_REPO TF_REF TF_GLM_PREFILL_REDUCE
+ NCCL_COMM_ID NCCL_SOCKET_IFNAME NCCL_IB_HCA NCCL_IB_GID_INDEX NCCL_MIN_NCHANNELS NCCL_MAX_NCHANNELS
  NCCL_CROSS_NIC NCCL_IB_SUBNET_AWARE_ROUTING NCCL_P2P_DISABLE NCCL_SHM_DISABLE NCCL_IB_MERGE_NICS NCCL_IB_SUBNET_PREFIX_LEN
- NCCL_RUNTIME_CONNECT NCCL_CUMEM_ENABLE NCCL_CUMEM_HOST_ENABLE TF_GLM_ROCE_MESH TF_ROCE_RING TF_TP_KERNEL_IMAGE TF_TP_MASTER TF_TP_PORT
+ NCCL_RUNTIME_CONNECT NCCL_CUMEM_ENABLE NCCL_CUMEM_HOST_ENABLE TF_GLM_ROCE_MESH TF_TP_KERNEL_IMAGE TF_TP_MASTER TF_TP_PORT
  TF_TP_ROCE_HCA TF_TP_MAILBOX_MAX_KB TF_TP_ROCE_FAST TF_GLM_DSA_SPLIT_QKVA TF_GLM_MTP_CAP TF_GLM_DSA_ROPE_HOIST TF_GLM_DSA_TOPK_MULTI
  TF_GLM_KV_SPLIT TF_GLM_KV_SPLIT_PREFETCH TF_GLM_SLOT_RESUME TF_GLM_PF_EXPERTS_ONCE TF_GLM_PF_QMMF2 TF_GLM_PF_DOWN_FUSE '
 build_env_args() {
@@ -252,7 +256,7 @@ build_env_args() {
     -e "TF_GLM_DENSE_BITS=$(bits "$DENSE")" -e "TF_GLM_HEAD_BITS=$(bits "$HEAD")" -e "TF_GLM_CLEAR_THINKING=$CLEAR_THINKING"
     -e "TF_KV_PAGES=$KV_PAGES" -e "TF_GLM_CE_EXCHANGE=$CE_EXCHANGE" -e "TF_GLM_ABSORB_MMA=$ABSORB_MMA" -e "TF_GLM_W8A8=$W8A8"
     -e "TF_CUDA_DEVICE=0" -e "TF_GLM_WORLD=$TP" -e "NCCL_COMM_ID=$MASTER_ADDR:$NCCL_PORT"
-    -e "TF_GLM_PREFILL_REDUCE=$PREFILL_REDUCE" -e "TF_ROCE=0" -e "TF_ROCE_MAX_KB=$ROCE_MAX_KB"
+    -e "TF_GLM_PREFILL_REDUCE=$PREFILL_REDUCE" -e "TF_ROCE_MAX_KB=$ROCE_MAX_KB"
     -e "TF_BIN=$TF_BIN" -e "TENSORFOLD_PREFILL_SHARE=$PREFILL_SHARE")
   [[ -z "$HOST_CACHE_GIB" ]] || ENV_ARGS+=(-e "TF_GLM_HOST_CACHE_GIB=$HOST_CACHE_GIB")
   [[ -z "$PREFILL_BUDGET" ]] || ENV_ARGS+=(-e "TENSORFOLD_PREFILL_BUDGET=$PREFILL_BUDGET")
@@ -604,7 +608,6 @@ model_overlay
 
 step 4 "Find the links on $FABRIC_DESC, and mount the weights on the workers"
 detect_links
-[[ "${FABRIC_EXPECT:-mesh}" != ring ]] || ring_graphs  # ./start-switchless.sh: NCCL graph files for the ring's channels
 if [[ "$DRY_RUN" != 1 ]]; then
   fabric_status
   for i in $(worker_ids); do
@@ -617,7 +620,11 @@ tp6_prepare_worker_weights
 # asome fork: PREPARE_ONLY=1 (scripts/prepare.sh): the image, the weights and the links are ready; nothing is started
 [[ "${PREPARE_ONLY:-0}" != 1 ]] || { log 'PREPARE_ONLY=1: image, weights and links are ready; nothing started.'; exit 0; }
 
-step 5 "Start ranks $(for ((r = TP - 1; r >= 1; r--)); do printf '%s (%s)%s' "$r" "$(whost "$r")" "$( ((r > 1)) && echo ', ')"; done), then rank 0 here"
+if (( TP == 4 )); then
+  step 5 "Start ranks 3, 2 and 1 on $(whost 3), $(whost 2) and $(whost 1), then rank 0 here"
+else
+  step 5 "Start ranks 5, 4, 3, 2 and 1 on $(whost 5), $(whost 4), $(whost 3), $(whost 2) and $(whost 1), then rank 0 here"
+fi
 ATTEMPT=1
 glm_fg_init   # FOREGROUND=1: from the launch on, signals and a failed start stop every rank
 launch "$CTX"
@@ -662,6 +669,13 @@ fi
 tp6_start_memguard
 finish_start
 if [[ "$DRY_RUN" != 1 ]]; then
+  # ROCE_RING: a rank logs the line once both neighbours answered; one rank without it puts all four back on NCCL.
+  if [[ "$FABRIC" == ring && "$ROCE_RING" == 1 ]]; then
+    up=$(grep -l 'RoCE ring all-gather: rank' "$RUN_LOG_DIR"/rank*.log 2>/dev/null | wc -l) || true
+    if (( up == TP )); then log "[I_ROCE] The RoCE ring all-gather is up on all $TP ranks."; else
+      warn W_ROCE "The RoCE ring all-gather is up on $up of $TP ranks, so NCCL carries every all-gather (slower decode). See 'RoCE ring' in $RUN_LOG_DIR/rank*.log; ROCE_RING=0 starts without it."
+    fi
+  fi
   if [[ "$CONTEXT" == auto ]]; then
     remember_context "$FIT_KEY" "$CTX"
     log "Context: $CTX tokens (kept for the next start with these settings; delete $FIT_FILE to probe again)."
